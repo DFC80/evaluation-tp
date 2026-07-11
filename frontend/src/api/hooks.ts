@@ -318,3 +318,26 @@ export function useResultatTitre(sessionId: number | undefined, apprenantId: num
     enabled: !!sessionId && !!apprenantId,
   });
 }
+
+// --- Export PDF du procès-verbal d'évaluation ---
+
+export function useDownloadEvaluationPdf() {
+  return useMutation({
+    mutationFn: async ({ sessionId, apprenantId }: { sessionId: number; apprenantId: number }) => {
+      const response = await apiClient.get(`/api/session_examens/${sessionId}/apprenants/${apprenantId}/export-pdf`, {
+        responseType: 'blob',
+      });
+      const disposition = response.headers['content-disposition'] as string | undefined;
+      const filename = disposition?.match(/filename="(.+)"/)?.[1] ?? 'evaluation.pdf';
+
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.URL.revokeObjectURL(url);
+    },
+  });
+}

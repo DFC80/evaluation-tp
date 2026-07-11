@@ -63,6 +63,11 @@ class TitreProfessionnel
     #[Assert\PositiveOrZero]
     private ?int $dureeEntretienTechniqueMinutes = null;
 
+    #[ORM\Column(nullable: true)]
+    #[Groups(['titre:read', 'titre:write'])]
+    #[Assert\PositiveOrZero]
+    private ?int $dureeEntretienFinalMinutes = null;
+
     /** @var Collection<int, Ccp> */
     #[ORM\OneToMany(targetEntity: Ccp::class, mappedBy: 'titreProfessionnel', cascade: ['remove'], orphanRemoval: true)]
     private Collection $ccps;
@@ -133,6 +138,18 @@ class TitreProfessionnel
     public function setDureeEntretienTechniqueMinutes(?int $dureeEntretienTechniqueMinutes): static
     {
         $this->dureeEntretienTechniqueMinutes = $dureeEntretienTechniqueMinutes;
+
+        return $this;
+    }
+
+    public function getDureeEntretienFinalMinutes(): ?int
+    {
+        return $this->dureeEntretienFinalMinutes;
+    }
+
+    public function setDureeEntretienFinalMinutes(?int $dureeEntretienFinalMinutes): static
+    {
+        $this->dureeEntretienFinalMinutes = $dureeEntretienFinalMinutes;
 
         return $this;
     }

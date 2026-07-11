@@ -17,6 +17,7 @@ export interface TitreProfessionnel {
   description?: string | null;
   dureePresentationMinutes?: number | null;
   dureeEntretienTechniqueMinutes?: number | null;
+  dureeEntretienFinalMinutes?: number | null;
 }
 
 export interface Ccp {

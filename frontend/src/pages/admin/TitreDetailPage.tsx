@@ -204,7 +204,7 @@ export function TitreDetailPage() {
         <Text c="dimmed">{titre?.code}</Text>
         <Text size="sm" c="dimmed">
           Durée présentation : {titre?.dureePresentationMinutes ?? '—'} min · Durée entretien technique :{' '}
-          {titre?.dureeEntretienTechniqueMinutes ?? '—'} min
+          {titre?.dureeEntretienTechniqueMinutes ?? '—'} min · Durée entretien final : {titre?.dureeEntretienFinalMinutes ?? '—'} min
         </Text>
       </div>
 

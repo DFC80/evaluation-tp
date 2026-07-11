@@ -13,6 +13,7 @@ interface TitreFormValues {
   description: string;
   dureePresentationMinutes: number | '';
   dureeEntretienTechniqueMinutes: number | '';
+  dureeEntretienFinalMinutes: number | '';
 }
 
 export function TitresPage() {
@@ -25,7 +26,14 @@ export function TitresPage() {
   const [editing, setEditing] = useState<TitreProfessionnel | null>(null);
 
   const form = useForm<TitreFormValues>({
-    initialValues: { code: '', intitule: '', description: '', dureePresentationMinutes: '', dureeEntretienTechniqueMinutes: '' },
+    initialValues: {
+      code: '',
+      intitule: '',
+      description: '',
+      dureePresentationMinutes: '',
+      dureeEntretienTechniqueMinutes: '',
+      dureeEntretienFinalMinutes: '',
+    },
     validate: {
       code: (v) => (v.trim().length > 0 ? null : 'Code requis'),
       intitule: (v) => (v.trim().length > 0 ? null : 'Intitulé requis'),
@@ -34,7 +42,14 @@ export function TitresPage() {
 
   function openCreate() {
     setEditing(null);
-    form.setValues({ code: '', intitule: '', description: '', dureePresentationMinutes: '', dureeEntretienTechniqueMinutes: '' });
+    form.setValues({
+      code: '',
+      intitule: '',
+      description: '',
+      dureePresentationMinutes: '',
+      dureeEntretienTechniqueMinutes: '',
+      dureeEntretienFinalMinutes: '',
+    });
     setModalOpened(true);
   }
 
@@ -46,6 +61,7 @@ export function TitresPage() {
       description: titre.description ?? '',
       dureePresentationMinutes: titre.dureePresentationMinutes ?? '',
       dureeEntretienTechniqueMinutes: titre.dureeEntretienTechniqueMinutes ?? '',
+      dureeEntretienFinalMinutes: titre.dureeEntretienFinalMinutes ?? '',
     });
     setModalOpened(true);
   }
@@ -55,6 +71,7 @@ export function TitresPage() {
       ...values,
       dureePresentationMinutes: values.dureePresentationMinutes === '' ? null : values.dureePresentationMinutes,
       dureeEntretienTechniqueMinutes: values.dureeEntretienTechniqueMinutes === '' ? null : values.dureeEntretienTechniqueMinutes,
+      dureeEntretienFinalMinutes: values.dureeEntretienFinalMinutes === '' ? null : values.dureeEntretienFinalMinutes,
     };
     try {
       if (editing) {
@@ -92,7 +109,7 @@ export function TitresPage() {
           <Table.Tr>
             <Table.Th>Code</Table.Th>
             <Table.Th>Intitulé</Table.Th>
-            <Table.Th>Durées (présentation / entretien)</Table.Th>
+            <Table.Th>Durées (présentation / entretien technique / entretien final)</Table.Th>
             <Table.Th w={120}>Actions</Table.Th>
           </Table.Tr>
         </Table.Thead>
@@ -107,7 +124,8 @@ export function TitresPage() {
               </Table.Td>
               <Table.Td>
                 <Text size="sm" c="dimmed">
-                  {titre.dureePresentationMinutes ?? '—'} min / {titre.dureeEntretienTechniqueMinutes ?? '—'} min
+                  {titre.dureePresentationMinutes ?? '—'} min / {titre.dureeEntretienTechniqueMinutes ?? '—'} min /{' '}
+                  {titre.dureeEntretienFinalMinutes ?? '—'} min
                 </Text>
               </Table.Td>
               <Table.Td>
@@ -152,6 +170,12 @@ export function TitresPage() {
                 {...form.getInputProps('dureeEntretienTechniqueMinutes')}
               />
             </Group>
+            <NumberInput
+              label="Durée entretien final (min)"
+              placeholder="30"
+              min={0}
+              {...form.getInputProps('dureeEntretienFinalMinutes')}
+            />
             <Button type="submit" loading={createTitre.isPending || updateTitre.isPending}>
               Enregistrer
             </Button>

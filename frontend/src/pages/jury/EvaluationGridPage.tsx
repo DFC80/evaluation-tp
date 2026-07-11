@@ -1,13 +1,15 @@
 import { useMemo, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { Badge, Button, Card, Group, SegmentedControl, Skeleton, Stack, Text, Textarea, Title } from '@mantine/core';
+import { Badge, Box, Button, Card, Group, SegmentedControl, Skeleton, Stack, Text, Textarea, Title } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
+import { IconDownload } from '@tabler/icons-react';
 import {
   useApprenants,
   useCcps,
   useCompetences,
   useCreateEvaluation,
   useCreateValidationCcp,
+  useDownloadEvaluationPdf,
   useEvaluations,
   useResultatTitre,
   useSession,
@@ -35,6 +37,11 @@ const RESULTAT_TITRE_COLORS: Record<ResultatTitreValue, string> = {
   ACQUISITION_PARTIELLE: 'yellow',
   ECHEC: 'red',
   EN_ATTENTE: 'gray',
+};
+
+const CCP_RESULTAT_BG: Partial<Record<ResultatEvaluation, string>> = {
+  ACQUIS: 'var(--mantine-color-green-1)',
+  NON_ACQUIS: 'var(--mantine-color-red-1)',
 };
 
 function CompetenceRow({
@@ -196,9 +203,11 @@ function CcpSection({
 
   return (
     <Stack gap="sm">
-      <Title order={4}>
-        {ccp.code} — {ccp.intitule}
-      </Title>
+      <Box bg={validation ? CCP_RESULTAT_BG[validation.resultat] : undefined} px="sm" py="xs" style={{ borderRadius: 'var(--mantine-radius-sm)' }}>
+        <Title order={4}>
+          {ccp.code} — {ccp.intitule}
+        </Title>
+      </Box>
       {isLoading && <Skeleton height={80} />}
       <Stack gap="sm">
         {competences?.map((competence) => (
@@ -238,6 +247,16 @@ export function EvaluationGridPage() {
   const { data: evaluations } = useEvaluations(sessionIri, apprenantIri);
   const { data: validationsCcp } = useValidationsCcp(sessionIri, apprenantIri);
   const { data: resultatTitre } = useResultatTitre(id ? Number(id) : undefined, apprenantId ? Number(apprenantId) : undefined);
+  const downloadPdf = useDownloadEvaluationPdf();
+
+  async function handleDownloadPdf() {
+    if (!id || !apprenantId) return;
+    try {
+      await downloadPdf.mutateAsync({ sessionId: Number(id), apprenantId: Number(apprenantId) });
+    } catch {
+      notifications.show({ message: "Erreur lors de la génération du PDF.", color: 'red' });
+    }
+  }
 
   const evaluationsByCompetence = useMemo(() => {
     const map = new Map<string, Evaluation>();
@@ -263,11 +282,22 @@ export function EvaluationGridPage() {
         <Title order={2}>
           {apprenant ? `${apprenant.prenom} ${apprenant.nom}` : 'Évaluation'}
         </Title>
-        {resultatTitre && (
-          <Badge size="lg" color={RESULTAT_TITRE_COLORS[resultatTitre.resultat]}>
-            {RESULTAT_TITRE_LABELS[resultatTitre.resultat]}
-          </Badge>
-        )}
+        <Group gap="sm">
+          {resultatTitre && (
+            <Badge size="lg" color={RESULTAT_TITRE_COLORS[resultatTitre.resultat]}>
+              {RESULTAT_TITRE_LABELS[resultatTitre.resultat]}
+            </Badge>
+          )}
+          <Button
+            size="xs"
+            variant="light"
+            leftSection={<IconDownload size={14} />}
+            onClick={handleDownloadPdf}
+            loading={downloadPdf.isPending}
+          >
+            Exporter en PDF
+          </Button>
+        </Group>
       </Group>
       <Text size="xs" c="dimmed">
         Le résultat du titre est calculé automatiquement à partir des résultats de CCP saisis ci-dessous.

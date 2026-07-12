@@ -16,7 +16,7 @@ import {
   Title,
 } from '@mantine/core';
 import { notifications } from '@mantine/notifications';
-import { IconDownload, IconInfoCircle, IconPlayerPause, IconPlayerPlay } from '@tabler/icons-react';
+import { IconDownload, IconFileOff, IconInfoCircle, IconPlayerPause, IconPlayerPlay, IconUserOff } from '@tabler/icons-react';
 import {
   useApprenants,
   useCcps,
@@ -105,6 +105,9 @@ function formatPhaseHistoryEntry(entry: EvaluationPhase): string {
     ? `${label} (${entry.dureeInitialeMinutes} min) — dépassement de ${formatted}`
     : `${label} (${entry.dureeInitialeMinutes} min) — ${formatted} restantes`;
 }
+
+const ABSENCE_COMMENTAIRE = "Pas d'évaluation pour cause d'absence";
+const DOCUMENTS_NON_CONFORMES_COMMENTAIRE = "Pas d'évaluation pour cause de documents non conformes";
 
 const PHASE_DUREE_LABELS: { key: 'presentation' | 'entretienTechnique' | 'entretienFinal'; label: string }[] = [
   { key: 'presentation', label: 'Présentation' },
@@ -472,7 +475,13 @@ function CcpSection({
           />
         ))}
       </Stack>
-      <CcpValidationControl ccpIri={ccp['@id']} existing={validation} sessionIri={sessionIri} apprenantIri={apprenantIri} />
+      <CcpValidationControl
+        key={validation?.evaluatedAt ?? 'new'}
+        ccpIri={ccp['@id']}
+        existing={validation}
+        sessionIri={sessionIri}
+        apprenantIri={apprenantIri}
+      />
     </Stack>
   );
 }
@@ -498,7 +507,15 @@ export function EvaluationGridPage() {
   const { data: evaluations } = useEvaluations(sessionIri, apprenantIri);
   const { data: validationsCcp } = useValidationsCcp(sessionIri, apprenantIri);
   const { data: resultatTitre } = useResultatTitre(id ? Number(id) : undefined, apprenantId ? Number(apprenantId) : undefined);
+  const { data: phases } = useEvaluationPhases(sessionIri, apprenantIri);
   const downloadPdf = useDownloadEvaluationPdf();
+  const createValidation = useCreateValidationCcp();
+  const updateValidation = useUpdateValidationCcp();
+  const createPhase = useCreateEvaluationPhase();
+  const [pendingNonEvaluationReason, setPendingNonEvaluationReason] = useState<string | null>(null);
+
+  // L'API omet endedAt (au lieu de le renvoyer à `null`) pour la phase en cours.
+  const currentPhase = phases?.find((p) => p.endedAt == null);
 
   async function handleDownloadPdf() {
     if (!id || !apprenantId) return;
@@ -507,6 +524,56 @@ export function EvaluationGridPage() {
     } catch {
       notifications.show({ message: "Erreur lors de la génération du PDF.", color: 'red' });
     }
+  }
+
+  // Utilisé par les boutons "Absence" et "Documents non conformes" : force tous les CCP
+  // applicables en "Non acquis" avec le motif donné (ce qui fait mécaniquement échouer le
+  // titre, voir ResultatTitreCalculator) et clôt l'évaluation en activant "Fin d'évaluation".
+  async function handleMarkNonEvaluation(commentaire: string, confirmLabel: string, successMessage: string) {
+    if (!applicableCcps || applicableCcps.length === 0) return;
+    if (!confirm(confirmLabel)) {
+      return;
+    }
+    setPendingNonEvaluationReason(commentaire);
+    try {
+      await Promise.all(
+        applicableCcps.map((ccp) => {
+          const existing = validationByCcp.get(ccp['@id']);
+          const payload = { resultat: 'NON_ACQUIS', commentaire };
+          return existing
+            ? updateValidation.mutateAsync({ iri: existing['@id'], payload })
+            : createValidation.mutateAsync({ sessionExamen: sessionIri, apprenant: apprenantIri, ccp: ccp['@id'], ...payload });
+        }),
+      );
+      if (currentPhase?.phase !== 'TERMINEE') {
+        await createPhase.mutateAsync({ sessionExamen: sessionIri, apprenant: apprenantIri, phase: 'TERMINEE' });
+      }
+      notifications.show({ message: successMessage, color: 'orange' });
+    } catch {
+      notifications.show({ message: "Erreur lors de l'enregistrement.", color: 'red' });
+    } finally {
+      setPendingNonEvaluationReason(null);
+    }
+  }
+
+  function handleMarkAbsence() {
+    return handleMarkNonEvaluation(
+      ABSENCE_COMMENTAIRE,
+      "Déclarer cet apprenant absent ? Tous les CCP seront marqués « Non acquis » avec la mention « " +
+        ABSENCE_COMMENTAIRE +
+        ' » et l\'évaluation sera clôturée.',
+      "Absence enregistrée : tous les CCP sont non acquis et l'évaluation est clôturée.",
+    );
+  }
+
+  function handleMarkDocumentsNonConformes() {
+    return handleMarkNonEvaluation(
+      DOCUMENTS_NON_CONFORMES_COMMENTAIRE,
+      'Déclarer les documents de cet apprenant non conformes ? Tous les CCP seront marqués « Non acquis » avec la mention « ' +
+        DOCUMENTS_NON_CONFORMES_COMMENTAIRE +
+        ' » et l\'évaluation sera clôturée.',
+      "Documents non conformes enregistrés : tous les CCP sont non acquis et l'évaluation est clôturée.",
+    );
   }
 
   const evaluationsByCompetence = useMemo(() => {
@@ -551,6 +618,28 @@ export function EvaluationGridPage() {
               {RESULTAT_TITRE_LABELS[resultatTitre.resultat]}
             </Badge>
           )}
+          <Button
+            size="xs"
+            variant="light"
+            color="red"
+            leftSection={<IconUserOff size={14} />}
+            onClick={handleMarkAbsence}
+            loading={pendingNonEvaluationReason === ABSENCE_COMMENTAIRE}
+            disabled={!applicableCcps || applicableCcps.length === 0}
+          >
+            Absence
+          </Button>
+          <Button
+            size="xs"
+            variant="light"
+            color="red"
+            leftSection={<IconFileOff size={14} />}
+            onClick={handleMarkDocumentsNonConformes}
+            loading={pendingNonEvaluationReason === DOCUMENTS_NON_CONFORMES_COMMENTAIRE}
+            disabled={!applicableCcps || applicableCcps.length === 0}
+          >
+            Documents non conformes
+          </Button>
           <Button
             size="xs"
             variant="light"

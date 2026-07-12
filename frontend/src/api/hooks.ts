@@ -471,8 +471,32 @@ export function useDownloadEvaluationPdf() {
       });
       const disposition = response.headers['content-disposition'] as string | undefined;
       const filename = disposition?.match(/filename="(.+)"/)?.[1] ?? 'evaluation.pdf';
+      const blob = new Blob([response.data], { type: 'application/pdf' });
 
-      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+      // Chrome/Edge : ouvre une vraie boîte « Enregistrer sous », qui retient ensuite le
+      // dernier dossier choisi pour ce site (utile pour cibler un dossier type Drive local).
+      const showSaveFilePicker = (window as unknown as { showSaveFilePicker?: (options: unknown) => Promise<FileSystemFileHandleLike> })
+        .showSaveFilePicker;
+      if (showSaveFilePicker) {
+        try {
+          const handle = await showSaveFilePicker({
+            suggestedName: filename,
+            types: [{ description: 'Document PDF', accept: { 'application/pdf': ['.pdf'] } }],
+          });
+          const writable = await handle.createWritable();
+          await writable.write(blob);
+          await writable.close();
+          return;
+        } catch (error) {
+          if (error instanceof DOMException && error.name === 'AbortError') {
+            return;
+          }
+          throw error;
+        }
+      }
+
+      // Firefox et autres navigateurs sans File System Access API : téléchargement classique.
+      const url = window.URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.download = filename;
@@ -482,4 +506,8 @@ export function useDownloadEvaluationPdf() {
       window.URL.revokeObjectURL(url);
     },
   });
+}
+
+interface FileSystemFileHandleLike {
+  createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
 }

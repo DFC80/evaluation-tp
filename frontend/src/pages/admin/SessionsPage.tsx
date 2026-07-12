@@ -17,7 +17,7 @@ import {
 import { DateTimePicker } from '@mantine/dates';
 import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
-import { IconChecklist, IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
+import { IconChecklist, IconCopy, IconEdit, IconPlus, IconTrash } from '@tabler/icons-react';
 import {
   useApprenants,
   useCreateLieu,
@@ -88,6 +88,7 @@ export function SessionsPage() {
 
   const [modalOpened, setModalOpened] = useState(false);
   const [editing, setEditing] = useState<SessionExamen | null>(null);
+  const [duplicating, setDuplicating] = useState(false);
   const [lieuModalOpened, setLieuModalOpened] = useState(false);
   const [newLieuNom, setNewLieuNom] = useState('');
 
@@ -132,17 +133,35 @@ export function SessionsPage() {
 
   function openCreate() {
     setEditing(null);
+    setDuplicating(false);
     form.setValues({ titreProfessionnel: '', dateSession: null, lieu: '', statut: 'PLANIFIEE', jurys: [], apprenants: [] });
     setModalOpened(true);
   }
 
   function openEdit(session: SessionExamen) {
     setEditing(session);
+    setDuplicating(false);
     form.setValues({
       titreProfessionnel: toIri(session.titreProfessionnel),
       dateSession: new Date(session.dateSession),
       lieu: session.lieu ? toIri(session.lieu) : '',
       statut: session.statut,
+      jurys: session.jurys.map(toIri),
+      apprenants: session.apprenants.map(toIri),
+    });
+    setModalOpened(true);
+  }
+
+  // Reprend le titre, le lieu, les jurys et les apprenants de la session source, mais force la
+  // saisie d'une nouvelle date (champ vidé) et repart d'un statut "Planifiée".
+  function openDuplicate(session: SessionExamen) {
+    setEditing(null);
+    setDuplicating(true);
+    form.setValues({
+      titreProfessionnel: toIri(session.titreProfessionnel),
+      dateSession: null,
+      lieu: session.lieu ? toIri(session.lieu) : '',
+      statut: 'PLANIFIEE',
       jurys: session.jurys.map(toIri),
       apprenants: session.apprenants.map(toIri),
     });
@@ -225,6 +244,9 @@ export function SessionsPage() {
                   <ActionIcon variant="subtle" onClick={() => openEdit(session)} aria-label="Modifier">
                     <IconEdit size={16} />
                   </ActionIcon>
+                  <ActionIcon variant="subtle" onClick={() => openDuplicate(session)} aria-label="Dupliquer" title="Dupliquer avec une nouvelle date">
+                    <IconCopy size={16} />
+                  </ActionIcon>
                   <ActionIcon variant="subtle" color="red" onClick={() => handleDelete(session)} aria-label="Supprimer">
                     <IconTrash size={16} />
                   </ActionIcon>
@@ -242,7 +264,12 @@ export function SessionsPage() {
         </Table.Tbody>
       </Table>
 
-      <Modal opened={modalOpened} onClose={() => setModalOpened(false)} title={editing ? 'Modifier la session' : 'Nouvelle session'} size="lg">
+      <Modal
+        opened={modalOpened}
+        onClose={() => setModalOpened(false)}
+        title={editing ? 'Modifier la session' : duplicating ? 'Dupliquer la session' : 'Nouvelle session'}
+        size="lg"
+      >
         <form onSubmit={form.onSubmit(handleSubmit)}>
           <Stack>
             <Select label="Titre professionnel" data={titreOptions} searchable {...form.getInputProps('titreProfessionnel')} />

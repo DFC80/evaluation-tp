@@ -24,8 +24,10 @@ const STATUT_COLORS: Record<StatutSession, string> = {
 
 export function MesSessionsPage() {
   const { items, isLoading } = useSessionsWithStatutCalcule();
-  // Le jury voit toutes ses sessions sauf celles clôturées.
-  const visibleItems = items.filter(({ statut }) => statut !== 'CLOTUREE');
+  // Le jury voit toutes ses sessions sauf celles clôturées, triées par date croissante.
+  const visibleItems = items
+    .filter(({ statut }) => statut !== 'CLOTUREE')
+    .sort((a, b) => new Date(a.session.dateSession).getTime() - new Date(b.session.dateSession).getTime());
 
   return (
     <Stack>

@@ -11,6 +11,7 @@ use App\Enum\ResultatEvaluation;
 use App\Repository\ApprenantRepository;
 use App\Repository\SessionExamenRepository;
 use App\Repository\ValidationCcpRepository;
+use App\Service\ApplicableCcpsResolver;
 use App\Service\ResultatTitreCalculator;
 use Symfony\Bundle\SecurityBundle\Security;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
@@ -27,6 +28,7 @@ final class TitreResultatProvider implements ProviderInterface
         private readonly ValidationCcpRepository $validationCcpRepository,
         private readonly Security $security,
         private readonly ResultatTitreCalculator $resultatTitreCalculator,
+        private readonly ApplicableCcpsResolver $applicableCcpsResolver,
     ) {
     }
 
@@ -63,7 +65,7 @@ final class TitreResultatProvider implements ProviderInterface
 
         $ccpResultats = [];
         $resultats = [];
-        foreach ($session->getTitreProfessionnel()?->getCcps() ?? [] as $ccp) {
+        foreach ($this->applicableCcpsResolver->resolve($session, $apprenant) as $ccp) {
             $validation = $validationByCcpId[$ccp->getId()] ?? null;
             $resultat = $validation?->getResultat() ?? ResultatEvaluation::NON_EVALUE;
             $resultats[] = $resultat;

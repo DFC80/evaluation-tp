@@ -1,7 +1,12 @@
 import { Link, useParams } from 'react-router-dom';
 import { Card, Group, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { useResultatTitre, useSession } from '../../api/hooks';
-import type { Apprenant, ResultatTitreValue } from '../../api/types';
+import type { Apprenant, ResultatTitreValue, SessionExamen } from '../../api/types';
+
+function lieuLabel(lieu: SessionExamen['lieu']): string | null {
+  if (!lieu) return null;
+  return typeof lieu === 'string' ? lieu : lieu.nom;
+}
 
 const RESULTAT_TITRE_BG: Record<ResultatTitreValue, string> = {
   ACQUISITION_COMPLETE: 'var(--mantine-color-green-1)',
@@ -42,7 +47,7 @@ export function SessionDetailPage() {
         </Title>
         {session && (
           <Text c="dimmed">
-            {new Date(session.dateSession).toLocaleString('fr-FR')} {session.lieu ? `— ${session.lieu}` : ''}
+            {new Date(session.dateSession).toLocaleString('fr-FR')} {lieuLabel(session.lieu) ? `— ${lieuLabel(session.lieu)}` : ''}
           </Text>
         )}
       </div>

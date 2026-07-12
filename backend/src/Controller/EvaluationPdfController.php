@@ -39,7 +39,13 @@ final class EvaluationPdfController extends AbstractController
         }
 
         $pdf = $this->pdfGenerator->generate($session, $apprenant);
-        $filename = sprintf('evaluation-%s-%s.pdf', $apprenant->getNom(), $apprenant->getPrenom());
+        $filename = sprintf(
+            '%s %s - %s - %s.pdf',
+            $apprenant->getPrenom(),
+            $apprenant->getNom(),
+            $session->getTitreProfessionnel()?->getIntitule() ?? 'Titre professionnel',
+            $session->getDateSession()?->format('d-m-Y') ?? 'date-inconnue',
+        );
 
         return new Response($pdf, Response::HTTP_OK, [
             'Content-Type' => 'application/pdf',
@@ -49,6 +55,9 @@ final class EvaluationPdfController extends AbstractController
 
     private function sanitizeFilename(string $filename): string
     {
-        return preg_replace('/[^A-Za-z0-9._-]/', '_', $filename) ?? 'evaluation.pdf';
+        $transliterated = iconv('UTF-8', 'ASCII//TRANSLIT//IGNORE', $filename);
+        $safe = preg_replace('/[^A-Za-z0-9 ._-]/', '', $transliterated ?: $filename) ?? 'evaluation.pdf';
+
+        return trim(preg_replace('/\s+/', ' ', $safe) ?? $safe);
     }
 }

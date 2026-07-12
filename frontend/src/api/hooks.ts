@@ -1,12 +1,18 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useMutation, useQueries, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from './client';
 import type {
   Apprenant,
   Ccp,
+  CcpSelection,
   Competence,
+  DureesPhases,
   Evaluation,
+  EvaluationPhase,
   HydraCollection,
+  Lieu,
+  PhaseEvaluationValue,
   SessionExamen,
+  SessionStatutCalcule,
   TitreProfessionnel,
   TitreResultat,
   User,
@@ -193,6 +199,20 @@ export function useDeleteUser() {
   });
 }
 
+// --- Lieux (table de référence utilisée par le formulaire de session) ---
+
+export function useLieux() {
+  return useQuery({ queryKey: ['lieux'], queryFn: () => fetchCollection<Lieu>('/api/lieus') });
+}
+
+export function useCreateLieu() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (nom: string) => apiClient.post<Lieu>('/api/lieus', { nom }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['lieux'] }),
+  });
+}
+
 // --- Sessions d'examen ---
 
 export function useSessions() {
@@ -237,6 +257,38 @@ export function useDeleteSession() {
     mutationFn: (iri: string) => apiClient.delete(iri),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['sessions'] }),
   });
+}
+
+// Statut d'affichage calculé automatiquement à partir de la date et de l'avancement de la
+// session (voir backend SessionStatutCalculator) — distinct du champ `statut` saisi manuellement.
+export function useSessionStatutCalcule(sessionId: number | undefined) {
+  return useQuery({
+    queryKey: ['session_statut_calcule', sessionId],
+    queryFn: () => fetchItem<SessionStatutCalcule>(`/api/session_examens/${sessionId}/statut-calcule`),
+    enabled: !!sessionId,
+  });
+}
+
+/** Sessions du jury connecté avec leur statut calculé, pour filtrer par exemple les sessions clôturées. */
+export function useSessionsWithStatutCalcule() {
+  const sessionsQuery = useSessions();
+  const sessions = sessionsQuery.data ?? [];
+
+  const statutQueries = useQueries({
+    queries: sessions.map((session) => ({
+      queryKey: ['session_statut_calcule', session.id],
+      queryFn: () => fetchItem<SessionStatutCalcule>(`/api/session_examens/${session.id}/statut-calcule`),
+      enabled: !!session.id,
+    })),
+  });
+
+  const isLoading = sessionsQuery.isLoading || statutQueries.some((q) => q.isLoading);
+  const items = sessions.map((session, index) => ({
+    session,
+    statut: statutQueries[index]?.data?.statut ?? session.statut,
+  }));
+
+  return { items, isLoading };
 }
 
 // --- Évaluations ---
@@ -306,6 +358,96 @@ export function useUpdateValidationCcp() {
       qc.invalidateQueries({ queryKey: ['validations_ccp'] });
       qc.invalidateQueries({ queryKey: ['resultat_titre'] });
     },
+  });
+}
+
+// --- Sélection des CCP à présenter par apprenant (gérée par l'administrateur) ---
+
+export function useCcpSelections(sessionIri: string | undefined, apprenantIri?: string) {
+  return useQuery({
+    queryKey: ['ccp_selections', sessionIri, apprenantIri],
+    queryFn: () => {
+      const params: Record<string, string> = { sessionExamen: sessionIri as string };
+      if (apprenantIri) {
+        params.apprenant = apprenantIri;
+      }
+      return fetchCollection<CcpSelection>('/api/ccp_selections', params);
+    },
+    enabled: !!sessionIri,
+  });
+}
+
+export function useCreateCcpSelection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { sessionExamen: string; apprenant: string; ccp: string }) =>
+      apiClient.post('/api/ccp_selections', payload),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['ccp_selections'] });
+      qc.invalidateQueries({ queryKey: ['resultat_titre'] });
+    },
+  });
+}
+
+export function useDeleteCcpSelection() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (iri: string) => apiClient.delete(iri),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['ccp_selections'] });
+      qc.invalidateQueries({ queryKey: ['resultat_titre'] });
+    },
+  });
+}
+
+// --- Historique des phases de l'évaluation orale (présentation / entretien technique / entretien final) ---
+// Chaque changement de phase crée une nouvelle ligne et clôt la précédente (endedAt) côté serveur,
+// en enregistrant le calcul entre sa durée initiale et le temps restant. Partagé entre tous les jurys.
+
+export function useEvaluationPhases(sessionIri: string | undefined, apprenantIri: string | undefined) {
+  return useQuery({
+    queryKey: ['evaluation_phases', sessionIri, apprenantIri],
+    queryFn: () =>
+      fetchCollection<EvaluationPhase>('/api/evaluation_phases', {
+        sessionExamen: sessionIri as string,
+        apprenant: apprenantIri as string,
+      }),
+    enabled: !!sessionIri && !!apprenantIri,
+  });
+}
+
+export function useCreateEvaluationPhase() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { sessionExamen: string; apprenant: string; phase: PhaseEvaluationValue }) =>
+      apiClient.post('/api/evaluation_phases', payload),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['evaluation_phases'] }),
+  });
+}
+
+export function usePauseEvaluationPhase() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (iri: string) => apiClient.post(`${iri}/pause`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['evaluation_phases'] }),
+  });
+}
+
+export function useResumeEvaluationPhase() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (iri: string) => apiClient.post(`${iri}/reprendre`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['evaluation_phases'] }),
+  });
+}
+
+// Durées prévues des 3 phases (indépendamment de la phase en cours), calculées à partir du
+// titre et des CCP sélectionnés pour l'apprenant — voir backend PhaseDureeResolver.
+export function useDureesPhases(sessionId: number | undefined, apprenantId: number | undefined) {
+  return useQuery({
+    queryKey: ['durees_phases', sessionId, apprenantId],
+    queryFn: () => fetchItem<DureesPhases>(`/api/session_examens/${sessionId}/apprenants/${apprenantId}/durees-phases`),
+    enabled: !!sessionId && !!apprenantId,
   });
 }
 

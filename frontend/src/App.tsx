@@ -8,6 +8,7 @@ import { TitreDetailPage } from './pages/admin/TitreDetailPage';
 import { ApprenantsPage } from './pages/admin/ApprenantsPage';
 import { UsersPage } from './pages/admin/UsersPage';
 import { SessionsPage } from './pages/admin/SessionsPage';
+import { SessionCcpSelectionPage } from './pages/admin/SessionCcpSelectionPage';
 import { MesSessionsPage } from './pages/jury/MesSessionsPage';
 import { SessionDetailPage } from './pages/jury/SessionDetailPage';
 import { EvaluationGridPage } from './pages/jury/EvaluationGridPage';
@@ -48,6 +49,14 @@ export default function App() {
           <Route path="admin/titres" element={<ProtectedRoute requireRole="ROLE_ADMIN"><TitresPage /></ProtectedRoute>} />
           <Route path="admin/titres/:id" element={<ProtectedRoute requireRole="ROLE_ADMIN"><TitreDetailPage /></ProtectedRoute>} />
           <Route path="admin/sessions" element={<ProtectedRoute requireRole="ROLE_ADMIN"><SessionsPage /></ProtectedRoute>} />
+          <Route
+            path="admin/sessions/:id/ccps"
+            element={
+              <ProtectedRoute requireRole="ROLE_ADMIN">
+                <SessionCcpSelectionPage />
+              </ProtectedRoute>
+            }
+          />
           <Route path="admin/apprenants" element={<ProtectedRoute requireRole="ROLE_ADMIN"><ApprenantsPage /></ProtectedRoute>} />
           <Route path="admin/utilisateurs" element={<ProtectedRoute requireRole="ROLE_ADMIN"><UsersPage /></ProtectedRoute>} />
         </Route>

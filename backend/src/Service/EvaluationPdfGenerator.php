@@ -3,9 +3,12 @@
 namespace App\Service;
 
 use App\Entity\Apprenant;
+use App\Entity\EvaluationPhase;
 use App\Entity\SessionExamen;
+use App\Enum\PhaseEvaluation;
 use App\Enum\ResultatEvaluation;
 use App\Enum\ResultatTitre;
+use App\Repository\EvaluationPhaseRepository;
 use App\Repository\EvaluationRepository;
 use App\Repository\ValidationCcpRepository;
 use Dompdf\Dompdf;
@@ -39,10 +42,19 @@ final class EvaluationPdfGenerator
         ResultatTitre::EN_ATTENTE->value => '#495057',
     ];
 
+    private const PHASE_LABELS = [
+        PhaseEvaluation::PRESENTATION->value => 'Présentation',
+        PhaseEvaluation::ENTRETIEN_TECHNIQUE->value => 'Entretien technique',
+        PhaseEvaluation::ENTRETIEN_FINAL->value => 'Entretien final',
+        PhaseEvaluation::TERMINEE->value => 'Fin d\'évaluation',
+    ];
+
     public function __construct(
         private readonly EvaluationRepository $evaluationRepository,
         private readonly ValidationCcpRepository $validationCcpRepository,
+        private readonly EvaluationPhaseRepository $evaluationPhaseRepository,
         private readonly ResultatTitreCalculator $resultatTitreCalculator,
+        private readonly ApplicableCcpsResolver $applicableCcpsResolver,
     ) {
     }
 
@@ -80,7 +92,7 @@ final class EvaluationPdfGenerator
 
         $resultatsCcp = [];
         $ccpSections = '';
-        foreach ($titre?->getCcps() ?? [] as $ccp) {
+        foreach ($this->applicableCcpsResolver->resolve($session, $apprenant) as $ccp) {
             $validation = $validationByCcpId[$ccp->getId()] ?? null;
             $resultatCcp = $validation?->getResultat() ?? ResultatEvaluation::NON_EVALUE;
             $resultatsCcp[] = $resultatCcp;
@@ -94,6 +106,12 @@ final class EvaluationPdfGenerator
                     $this->escape($competence->getIntitule()),
                     $this->badge(self::RESULTAT_EVALUATION_LABELS[$resultatCompetence->value], self::RESULTAT_EVALUATION_COLORS[$resultatCompetence->value]),
                 );
+                if ($evaluation?->getCommentaire()) {
+                    $competenceRows .= sprintf(
+                        '<tr><td colspan="2" class="competence-commentaire">%s</td></tr>',
+                        $this->escape($evaluation->getCommentaire()),
+                    );
+                }
             }
 
             $ccpSections .= sprintf(
@@ -107,15 +125,16 @@ final class EvaluationPdfGenerator
         }
 
         $resultatTitre = $this->resultatTitreCalculator->calculer($resultatsCcp);
+        $phaseHistorySection = $this->buildPhaseHistorySection($session, $apprenant);
 
         return sprintf(
             '<!DOCTYPE html><html><head><meta charset="utf-8"><style>%s</style></head><body>%s</body></html>',
             $this->css(),
-            $this->body($session, $apprenant, $titre?->getCode() ?? '', $titre?->getIntitule() ?? '', $resultatTitre, $ccpSections),
+            $this->body($session, $apprenant, $titre?->getCode() ?? '', $titre?->getIntitule() ?? '', $resultatTitre, $phaseHistorySection, $ccpSections),
         );
     }
 
-    private function body(SessionExamen $session, Apprenant $apprenant, string $titreCode, string $titreIntitule, ResultatTitre $resultatTitre, string $ccpSections): string
+    private function body(SessionExamen $session, Apprenant $apprenant, string $titreCode, string $titreIntitule, ResultatTitre $resultatTitre, string $phaseHistorySection, string $ccpSections): string
     {
         return sprintf(
             '<h1>Procès-verbal d\'évaluation</h1>
@@ -128,19 +147,71 @@ final class EvaluationPdfGenerator
                 <span class="resultat-global-label">Résultat global du titre</span>
                 %s
             </div>
+            %s
             <h2>Détail par CCP</h2>
             %s
             <p class="footer">Document généré le %s.</p>',
             $this->escape($titreCode),
             $this->escape($titreIntitule),
             $this->escape($session->getDateSession()?->format('d/m/Y à H:i') ?? '—'),
-            $session->getLieu() ? ' — '.$this->escape($session->getLieu()) : '',
+            $session->getLieu() ? ' — '.$this->escape($session->getLieu()->getNom()) : '',
             $this->escape($apprenant->getPrenom()),
             $this->escape($apprenant->getNom()),
             $this->badge(self::RESULTAT_TITRE_LABELS[$resultatTitre->value], self::RESULTAT_TITRE_COLORS[$resultatTitre->value], true),
+            $phaseHistorySection,
             $ccpSections,
             (new \DateTimeImmutable())->format('d/m/Y à H:i'),
         );
+    }
+
+    private function buildPhaseHistorySection(SessionExamen $session, Apprenant $apprenant): string
+    {
+        $phases = $this->evaluationPhaseRepository->findBy(
+            ['sessionExamen' => $session, 'apprenant' => $apprenant],
+            ['startedAt' => 'ASC'],
+        );
+        $historique = array_filter($phases, static fn (EvaluationPhase $phase) => null !== $phase->getEndedAt());
+
+        if ([] === $historique) {
+            return '';
+        }
+
+        $rows = '';
+        foreach ($historique as $phase) {
+            $rows .= sprintf(
+                '<tr><td>%s</td><td>%s</td></tr>',
+                $this->escape(self::PHASE_LABELS[$phase->getPhase()->value] ?? $phase->getPhase()->value),
+                $this->formatPhaseDuree($phase),
+            );
+        }
+
+        return sprintf(
+            '<h2>Chronologie de l\'évaluation</h2><table class="phases">%s</table>',
+            $rows,
+        );
+    }
+
+    private function formatPhaseDuree(EvaluationPhase $phase): string
+    {
+        if (null === $phase->getDureeInitialeMinutes()) {
+            return PhaseEvaluation::TERMINEE === $phase->getPhase() ? '—' : 'Durée non configurée';
+        }
+
+        if (null === $phase->getDureeRestanteSecondes()) {
+            return sprintf('%d min prévues', $phase->getDureeInitialeMinutes());
+        }
+
+        $secondes = $phase->getDureeRestanteSecondes();
+        $formatted = $this->formatMinutesSecondes(abs($secondes));
+
+        return $secondes < 0
+            ? sprintf('%d min prévues — dépassement de %s', $phase->getDureeInitialeMinutes(), $formatted)
+            : sprintf('%d min prévues — %s restantes', $phase->getDureeInitialeMinutes(), $formatted);
+    }
+
+    private function formatMinutesSecondes(int $totalSecondes): string
+    {
+        return sprintf('%02d:%02d', intdiv($totalSecondes, 60), $totalSecondes % 60);
     }
 
     private function badge(string $label, string $color, bool $large = false): string
@@ -174,6 +245,10 @@ final class EvaluationPdfGenerator
             table.competences { width: 100%; border-collapse: collapse; }
             table.competences td { padding: 4px 6px; border-top: 1px solid #f1f3f5; }
             table.competences td.competence { width: 75%; }
+            table.competences td.competence-commentaire { padding: 0 6px 6px; border-top: none; color: #495057; font-style: italic; font-size: 11px; }
+            table.phases { width: 100%; border-collapse: collapse; margin-bottom: 8px; }
+            table.phases td { padding: 4px 6px; border-top: 1px solid #f1f3f5; }
+            table.phases td:first-child { width: 40%; font-weight: bold; }
             .footer { margin-top: 24px; color: #868e96; font-size: 10px; }
             CSS;
     }

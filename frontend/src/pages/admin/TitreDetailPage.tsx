@@ -142,6 +142,7 @@ export function TitreDetailPage() {
       intitule: '',
       dureePresentationMinutes: '' as number | '',
       dureeEntretienTechniqueMinutes: '' as number | '',
+      dureeEntretienFinalMinutes: '' as number | '',
     },
     validate: {
       code: (v) => (v.trim().length > 0 ? null : 'Code requis'),
@@ -151,7 +152,13 @@ export function TitreDetailPage() {
 
   function openCreate() {
     setEditing(null);
-    form.setValues({ code: '', intitule: '', dureePresentationMinutes: '', dureeEntretienTechniqueMinutes: '' });
+    form.setValues({
+      code: '',
+      intitule: '',
+      dureePresentationMinutes: '',
+      dureeEntretienTechniqueMinutes: '',
+      dureeEntretienFinalMinutes: '',
+    });
     setModalOpened(true);
   }
 
@@ -162,6 +169,7 @@ export function TitreDetailPage() {
       intitule: ccp.intitule,
       dureePresentationMinutes: ccp.dureePresentationMinutes ?? '',
       dureeEntretienTechniqueMinutes: ccp.dureeEntretienTechniqueMinutes ?? '',
+      dureeEntretienFinalMinutes: ccp.dureeEntretienFinalMinutes ?? '',
     });
     setModalOpened(true);
   }
@@ -171,12 +179,14 @@ export function TitreDetailPage() {
     intitule: string;
     dureePresentationMinutes: number | '';
     dureeEntretienTechniqueMinutes: number | '';
+    dureeEntretienFinalMinutes: number | '';
   }) {
     const payload = {
       code: values.code,
       intitule: values.intitule,
       dureePresentationMinutes: values.dureePresentationMinutes === '' ? null : values.dureePresentationMinutes,
       dureeEntretienTechniqueMinutes: values.dureeEntretienTechniqueMinutes === '' ? null : values.dureeEntretienTechniqueMinutes,
+      dureeEntretienFinalMinutes: values.dureeEntretienFinalMinutes === '' ? null : values.dureeEntretienFinalMinutes,
     };
     try {
       if (editing) {
@@ -226,7 +236,7 @@ export function TitreDetailPage() {
                   </Text>
                   <Text size="xs" c="dimmed">
                     Présentation : {ccp.dureePresentationMinutes ?? '—'} min · Entretien technique :{' '}
-                    {ccp.dureeEntretienTechniqueMinutes ?? '—'} min
+                    {ccp.dureeEntretienTechniqueMinutes ?? '—'} min · Entretien final : {ccp.dureeEntretienFinalMinutes ?? '—'} min
                   </Text>
                 </div>
                 {/* component="div" avoids nesting a <button> inside the Accordion.Control <button> */}
@@ -275,6 +285,12 @@ export function TitreDetailPage() {
                 {...form.getInputProps('dureeEntretienTechniqueMinutes')}
               />
             </Group>
+            <NumberInput
+              label="Durée entretien final (min)"
+              placeholder="10"
+              min={0}
+              {...form.getInputProps('dureeEntretienFinalMinutes')}
+            />
             <Button type="submit">Enregistrer</Button>
           </Stack>
         </form>

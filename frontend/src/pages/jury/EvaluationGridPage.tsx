@@ -30,6 +30,7 @@ import {
   useEvaluationPhases,
   useEvaluations,
   usePauseEvaluationPhase,
+  useReopenEvaluation,
   useResultatTitre,
   useResumeEvaluationPhase,
   useSession,
@@ -512,6 +513,7 @@ export function EvaluationGridPage() {
   const createValidation = useCreateValidationCcp();
   const updateValidation = useUpdateValidationCcp();
   const createPhase = useCreateEvaluationPhase();
+  const reopenEvaluation = useReopenEvaluation();
   const [pendingNonEvaluationReason, setPendingNonEvaluationReason] = useState<string | null>(null);
 
   // L'API omet endedAt (au lieu de le renvoyer à `null`) pour la phase en cours.
@@ -526,29 +528,52 @@ export function EvaluationGridPage() {
     }
   }
 
-  // Utilisé par les boutons "Absence" et "Documents non conformes" : force tous les CCP
-  // applicables en "Non acquis" avec le motif donné (ce qui fait mécaniquement échouer le
-  // titre, voir ResultatTitreCalculator) et clôt l'évaluation en activant "Fin d'évaluation".
-  async function handleMarkNonEvaluation(commentaire: string, confirmLabel: string, successMessage: string) {
+  // Utilisé par les boutons "Absence" et "Documents non conformes", chacun mutuellement
+  // exclusif et à bascule : un premier clic force tous les CCP applicables en "Non acquis"
+  // avec le motif donné (ce qui fait mécaniquement échouer le titre, voir
+  // ResultatTitreCalculator) et clôt l'évaluation en activant "Fin d'évaluation". Un second
+  // clic sur le bouton actif (rouge) annule et remet les CCP à "Non évalué".
+  async function handleToggleNonEvaluation(
+    commentaire: string,
+    isApplied: boolean,
+    confirmApplyLabel: string,
+    confirmRevertLabel: string,
+    successApplyMessage: string,
+    successRevertMessage: string,
+  ) {
     if (!applicableCcps || applicableCcps.length === 0) return;
-    if (!confirm(confirmLabel)) {
+    if (!confirm(isApplied ? confirmRevertLabel : confirmApplyLabel)) {
       return;
     }
     setPendingNonEvaluationReason(commentaire);
     try {
-      await Promise.all(
-        applicableCcps.map((ccp) => {
-          const existing = validationByCcp.get(ccp['@id']);
-          const payload = { resultat: 'NON_ACQUIS', commentaire };
-          return existing
-            ? updateValidation.mutateAsync({ iri: existing['@id'], payload })
-            : createValidation.mutateAsync({ sessionExamen: sessionIri, apprenant: apprenantIri, ccp: ccp['@id'], ...payload });
-        }),
-      );
-      if (currentPhase?.phase !== 'TERMINEE') {
-        await createPhase.mutateAsync({ sessionExamen: sessionIri, apprenant: apprenantIri, phase: 'TERMINEE' });
+      if (isApplied) {
+        await Promise.all(
+          applicableCcps.map((ccp) => {
+            const existing = validationByCcp.get(ccp['@id']);
+            if (!existing) return Promise.resolve();
+            return updateValidation.mutateAsync({ iri: existing['@id'], payload: { resultat: 'NON_EVALUE', commentaire: '' } });
+          }),
+        );
+        if (id && apprenantId) {
+          await reopenEvaluation.mutateAsync({ sessionId: Number(id), apprenantId: Number(apprenantId) });
+        }
+        notifications.show({ message: successRevertMessage, color: 'gray' });
+      } else {
+        await Promise.all(
+          applicableCcps.map((ccp) => {
+            const existing = validationByCcp.get(ccp['@id']);
+            const payload = { resultat: 'NON_ACQUIS', commentaire };
+            return existing
+              ? updateValidation.mutateAsync({ iri: existing['@id'], payload })
+              : createValidation.mutateAsync({ sessionExamen: sessionIri, apprenant: apprenantIri, ccp: ccp['@id'], ...payload });
+          }),
+        );
+        if (currentPhase?.phase !== 'TERMINEE') {
+          await createPhase.mutateAsync({ sessionExamen: sessionIri, apprenant: apprenantIri, phase: 'TERMINEE' });
+        }
+        notifications.show({ message: successApplyMessage, color: 'orange' });
       }
-      notifications.show({ message: successMessage, color: 'orange' });
     } catch {
       notifications.show({ message: "Erreur lors de l'enregistrement.", color: 'red' });
     } finally {
@@ -557,22 +582,28 @@ export function EvaluationGridPage() {
   }
 
   function handleMarkAbsence() {
-    return handleMarkNonEvaluation(
+    return handleToggleNonEvaluation(
       ABSENCE_COMMENTAIRE,
+      isAbsenceApplied,
       "Déclarer cet apprenant absent ? Tous les CCP seront marqués « Non acquis » avec la mention « " +
         ABSENCE_COMMENTAIRE +
         ' » et l\'évaluation sera clôturée.',
+      "Annuler la déclaration d'absence ? Tous les CCP seront remis à « Non évalué ».",
       "Absence enregistrée : tous les CCP sont non acquis et l'évaluation est clôturée.",
+      "Déclaration d'absence annulée : les CCP sont remis à « Non évalué ».",
     );
   }
 
   function handleMarkDocumentsNonConformes() {
-    return handleMarkNonEvaluation(
+    return handleToggleNonEvaluation(
       DOCUMENTS_NON_CONFORMES_COMMENTAIRE,
+      isDocumentsNonConformesApplied,
       'Déclarer les documents de cet apprenant non conformes ? Tous les CCP seront marqués « Non acquis » avec la mention « ' +
         DOCUMENTS_NON_CONFORMES_COMMENTAIRE +
         ' » et l\'évaluation sera clôturée.',
+      'Annuler la déclaration de documents non conformes ? Tous les CCP seront remis à « Non évalué ».',
       "Documents non conformes enregistrés : tous les CCP sont non acquis et l'évaluation est clôturée.",
+      "Déclaration de documents non conformes annulée : les CCP sont remis à « Non évalué ».",
     );
   }
 
@@ -606,6 +637,18 @@ export function EvaluationGridPage() {
     return ccps.filter((ccp) => selectedCcpIris.has(ccp['@id']));
   }, [ccps, ccpSelections]);
 
+  // Vert tant que le motif n'a pas été appliqué à tous les CCP, rouge une fois que c'est le cas
+  // (état persistant, reflète les validations en base plutôt qu'un simple état de clic local).
+  function isNonEvaluationReasonApplied(commentaire: string): boolean {
+    return (
+      !!applicableCcps &&
+      applicableCcps.length > 0 &&
+      applicableCcps.every((ccp) => validationByCcp.get(ccp['@id'])?.commentaire === commentaire)
+    );
+  }
+  const isAbsenceApplied = isNonEvaluationReasonApplied(ABSENCE_COMMENTAIRE);
+  const isDocumentsNonConformesApplied = isNonEvaluationReasonApplied(DOCUMENTS_NON_CONFORMES_COMMENTAIRE);
+
   return (
     <Stack>
       <Group justify="space-between">
@@ -621,22 +664,22 @@ export function EvaluationGridPage() {
           <Button
             size="xs"
             variant="light"
-            color="red"
+            color={isAbsenceApplied ? 'red' : 'green'}
             leftSection={<IconUserOff size={14} />}
             onClick={handleMarkAbsence}
             loading={pendingNonEvaluationReason === ABSENCE_COMMENTAIRE}
-            disabled={!applicableCcps || applicableCcps.length === 0}
+            disabled={!applicableCcps || applicableCcps.length === 0 || isDocumentsNonConformesApplied}
           >
             Absence
           </Button>
           <Button
             size="xs"
             variant="light"
-            color="red"
+            color={isDocumentsNonConformesApplied ? 'red' : 'green'}
             leftSection={<IconFileOff size={14} />}
             onClick={handleMarkDocumentsNonConformes}
             loading={pendingNonEvaluationReason === DOCUMENTS_NON_CONFORMES_COMMENTAIRE}
-            disabled={!applicableCcps || applicableCcps.length === 0}
+            disabled={!applicableCcps || applicableCcps.length === 0 || isAbsenceApplied}
           >
             Documents non conformes
           </Button>

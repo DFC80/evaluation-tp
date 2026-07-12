@@ -441,6 +441,17 @@ export function useResumeEvaluationPhase() {
   });
 }
 
+// Annule la clôture de l'évaluation (phase "Fin d'évaluation") : supprime cette phase et rouvre
+// la précédente. Sans effet si l'évaluation n'est pas clôturée — voir EvaluationReopenController.
+export function useReopenEvaluation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ sessionId, apprenantId }: { sessionId: number; apprenantId: number }) =>
+      apiClient.post(`/api/session_examens/${sessionId}/apprenants/${apprenantId}/reouvrir-evaluation`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['evaluation_phases'] }),
+  });
+}
+
 // Durées prévues des 3 phases (indépendamment de la phase en cours), calculées à partir du
 // titre et des CCP sélectionnés pour l'apprenant — voir backend PhaseDureeResolver.
 export function useDureesPhases(sessionId: number | undefined, apprenantId: number | undefined) {

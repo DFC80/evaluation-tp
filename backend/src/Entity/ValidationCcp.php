@@ -48,7 +48,7 @@ class ValidationCcp
     private ?int $id = null;
 
     #[ORM\ManyToOne(targetEntity: SessionExamen::class)]
-    #[ORM\JoinColumn(nullable: false)]
+    #[ORM\JoinColumn(nullable: false, onDelete: 'CASCADE')]
     #[Groups(['validation_ccp:read', 'validation_ccp:write'])]
     #[Assert\NotNull]
     private ?SessionExamen $sessionExamen = null;

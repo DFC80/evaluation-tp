@@ -50,9 +50,10 @@ class SessionExamen
     #[Assert\NotNull]
     private ?\DateTimeImmutable $dateSession = null;
 
-    #[ORM\Column(length: 255, nullable: true)]
+    #[ORM\ManyToOne(targetEntity: Lieu::class)]
+    #[ORM\JoinColumn(nullable: true)]
     #[Groups(['session:read', 'session:write'])]
-    private ?string $lieu = null;
+    private ?Lieu $lieu = null;
 
     #[ORM\Column(length: 20, enumType: StatutSession::class)]
     #[Groups(['session:read', 'session:write'])]
@@ -105,12 +106,12 @@ class SessionExamen
         return $this;
     }
 
-    public function getLieu(): ?string
+    public function getLieu(): ?Lieu
     {
         return $this->lieu;
     }
 
-    public function setLieu(?string $lieu): static
+    public function setLieu(?Lieu $lieu): static
     {
         $this->lieu = $lieu;
 

@@ -1,6 +1,20 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ActionIcon, Button, Group, Modal, NumberInput, Stack, Table, Text, TextInput, Textarea, Title } from '@mantine/core';
+import {
+  ActionIcon,
+  Badge,
+  Button,
+  Group,
+  Modal,
+  NumberInput,
+  Stack,
+  Switch,
+  Table,
+  Text,
+  TextInput,
+  Textarea,
+  Title,
+} from '@mantine/core';
 import { useForm } from '@mantine/form';
 import { notifications } from '@mantine/notifications';
 import { IconEdit, IconTrash } from '@tabler/icons-react';
@@ -13,6 +27,8 @@ interface TitreFormValues {
   description: string;
   dureePresentationMinutes: number | '';
   dureeEntretienTechniqueMinutes: number | '';
+  dureeEntretienFinalMinutes: number | '';
+  actif: boolean;
 }
 
 export function TitresPage() {
@@ -25,7 +41,15 @@ export function TitresPage() {
   const [editing, setEditing] = useState<TitreProfessionnel | null>(null);
 
   const form = useForm<TitreFormValues>({
-    initialValues: { code: '', intitule: '', description: '', dureePresentationMinutes: '', dureeEntretienTechniqueMinutes: '' },
+    initialValues: {
+      code: '',
+      intitule: '',
+      description: '',
+      dureePresentationMinutes: '',
+      dureeEntretienTechniqueMinutes: '',
+      dureeEntretienFinalMinutes: '',
+      actif: true,
+    },
     validate: {
       code: (v) => (v.trim().length > 0 ? null : 'Code requis'),
       intitule: (v) => (v.trim().length > 0 ? null : 'Intitulé requis'),
@@ -34,7 +58,15 @@ export function TitresPage() {
 
   function openCreate() {
     setEditing(null);
-    form.setValues({ code: '', intitule: '', description: '', dureePresentationMinutes: '', dureeEntretienTechniqueMinutes: '' });
+    form.setValues({
+      code: '',
+      intitule: '',
+      description: '',
+      dureePresentationMinutes: '',
+      dureeEntretienTechniqueMinutes: '',
+      dureeEntretienFinalMinutes: '',
+      actif: true,
+    });
     setModalOpened(true);
   }
 
@@ -46,6 +78,8 @@ export function TitresPage() {
       description: titre.description ?? '',
       dureePresentationMinutes: titre.dureePresentationMinutes ?? '',
       dureeEntretienTechniqueMinutes: titre.dureeEntretienTechniqueMinutes ?? '',
+      dureeEntretienFinalMinutes: titre.dureeEntretienFinalMinutes ?? '',
+      actif: titre.actif,
     });
     setModalOpened(true);
   }
@@ -55,6 +89,7 @@ export function TitresPage() {
       ...values,
       dureePresentationMinutes: values.dureePresentationMinutes === '' ? null : values.dureePresentationMinutes,
       dureeEntretienTechniqueMinutes: values.dureeEntretienTechniqueMinutes === '' ? null : values.dureeEntretienTechniqueMinutes,
+      dureeEntretienFinalMinutes: values.dureeEntretienFinalMinutes === '' ? null : values.dureeEntretienFinalMinutes,
     };
     try {
       if (editing) {
@@ -92,7 +127,8 @@ export function TitresPage() {
           <Table.Tr>
             <Table.Th>Code</Table.Th>
             <Table.Th>Intitulé</Table.Th>
-            <Table.Th>Durées (présentation / entretien)</Table.Th>
+            <Table.Th>Durées (présentation / entretien technique / entretien final)</Table.Th>
+            <Table.Th>Statut</Table.Th>
             <Table.Th w={120}>Actions</Table.Th>
           </Table.Tr>
         </Table.Thead>
@@ -107,8 +143,12 @@ export function TitresPage() {
               </Table.Td>
               <Table.Td>
                 <Text size="sm" c="dimmed">
-                  {titre.dureePresentationMinutes ?? '—'} min / {titre.dureeEntretienTechniqueMinutes ?? '—'} min
+                  {titre.dureePresentationMinutes ?? '—'} min / {titre.dureeEntretienTechniqueMinutes ?? '—'} min /{' '}
+                  {titre.dureeEntretienFinalMinutes ?? '—'} min
                 </Text>
+              </Table.Td>
+              <Table.Td>
+                <Badge color={titre.actif ? 'green' : 'gray'}>{titre.actif ? 'Actif' : 'Inactif'}</Badge>
               </Table.Td>
               <Table.Td>
                 <Group gap="xs">
@@ -124,7 +164,7 @@ export function TitresPage() {
           ))}
           {!isLoading && titres?.length === 0 && (
             <Table.Tr>
-              <Table.Td colSpan={4}>
+              <Table.Td colSpan={5}>
                 <Text c="dimmed">Aucun titre professionnel.</Text>
               </Table.Td>
             </Table.Tr>
@@ -152,6 +192,13 @@ export function TitresPage() {
                 {...form.getInputProps('dureeEntretienTechniqueMinutes')}
               />
             </Group>
+            <NumberInput
+              label="Durée entretien final (min)"
+              placeholder="30"
+              min={0}
+              {...form.getInputProps('dureeEntretienFinalMinutes')}
+            />
+            <Switch label="Titre actif" {...form.getInputProps('actif', { type: 'checkbox' })} />
             <Button type="submit" loading={createTitre.isPending || updateTitre.isPending}>
               Enregistrer
             </Button>

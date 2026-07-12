@@ -17,6 +17,8 @@ export interface TitreProfessionnel {
   description?: string | null;
   dureePresentationMinutes?: number | null;
   dureeEntretienTechniqueMinutes?: number | null;
+  dureeEntretienFinalMinutes?: number | null;
+  actif: boolean;
 }
 
 export interface Ccp {
@@ -27,6 +29,7 @@ export interface Ccp {
   titreProfessionnel: string | TitreProfessionnel;
   dureePresentationMinutes?: number | null;
   dureeEntretienTechniqueMinutes?: number | null;
+  dureeEntretienFinalMinutes?: number | null;
 }
 
 export interface Competence {
@@ -46,14 +49,25 @@ export interface Apprenant {
   dateNaissance?: string | null;
 }
 
-export type StatutSession = 'PLANIFIEE' | 'EN_COURS' | 'CLOTUREE';
+export type StatutSession = 'PLANIFIEE' | 'EN_COURS' | 'PASSEE' | 'CLOTUREE';
+
+export interface SessionStatutCalcule {
+  sessionId: number;
+  statut: StatutSession;
+}
+
+export interface Lieu {
+  '@id': string;
+  id: number;
+  nom: string;
+}
 
 export interface SessionExamen {
   '@id': string;
   id: number;
   titreProfessionnel: string | TitreProfessionnel;
   dateSession: string;
-  lieu?: string | null;
+  lieu?: string | Lieu | null;
   statut: StatutSession;
   jurys: (string | User)[];
   apprenants: (string | Apprenant)[];
@@ -83,6 +97,38 @@ export interface ValidationCcp {
   resultat: ResultatEvaluation;
   commentaire?: string | null;
   evaluatedAt: string;
+}
+
+export interface CcpSelection {
+  '@id': string;
+  id: number;
+  sessionExamen: string | SessionExamen;
+  apprenant: string | Apprenant;
+  ccp: string | Ccp;
+}
+
+export type PhaseEvaluationValue = 'PRESENTATION' | 'ENTRETIEN_TECHNIQUE' | 'ENTRETIEN_FINAL' | 'TERMINEE';
+
+export interface EvaluationPhase {
+  '@id': string;
+  id: number;
+  sessionExamen: string | SessionExamen;
+  apprenant: string | Apprenant;
+  phase: PhaseEvaluationValue;
+  startedAt: string;
+  endedAt: string | null;
+  dureeInitialeMinutes: number | null;
+  dureeRestanteSecondes: number | null;
+  pausedAt: string | null;
+  dureePauseSecondes: number;
+}
+
+export interface DureesPhases {
+  sessionId: number;
+  apprenantId: number;
+  presentation: number | null;
+  entretienTechnique: number | null;
+  entretienFinal: number | null;
 }
 
 export type ResultatTitreValue = 'ACQUISITION_COMPLETE' | 'ACQUISITION_PARTIELLE' | 'ECHEC' | 'EN_ATTENTE';

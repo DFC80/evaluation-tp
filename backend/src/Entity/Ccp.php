@@ -64,6 +64,11 @@ class Ccp
     #[Assert\PositiveOrZero]
     private ?int $dureeEntretienTechniqueMinutes = null;
 
+    #[ORM\Column(nullable: true)]
+    #[Groups(['ccp:read', 'ccp:write'])]
+    #[Assert\PositiveOrZero]
+    private ?int $dureeEntretienFinalMinutes = null;
+
     /** @var Collection<int, Competence> */
     #[ORM\OneToMany(targetEntity: Competence::class, mappedBy: 'ccp', cascade: ['remove'], orphanRemoval: true)]
     private Collection $competences;
@@ -134,6 +139,18 @@ class Ccp
     public function setDureeEntretienTechniqueMinutes(?int $dureeEntretienTechniqueMinutes): static
     {
         $this->dureeEntretienTechniqueMinutes = $dureeEntretienTechniqueMinutes;
+
+        return $this;
+    }
+
+    public function getDureeEntretienFinalMinutes(): ?int
+    {
+        return $this->dureeEntretienFinalMinutes;
+    }
+
+    public function setDureeEntretienFinalMinutes(?int $dureeEntretienFinalMinutes): static
+    {
+        $this->dureeEntretienFinalMinutes = $dureeEntretienFinalMinutes;
 
         return $this;
     }

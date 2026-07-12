@@ -1,0 +1,27 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "backend",
+      "runtimeExecutable": "C:\\laragon\\bin\\php\\php-8.3.30-Win32-vs16-x64\\php.exe",
+      "runtimeArgs": [
+        "-S",
+        "127.0.0.1:8000",
+        "-t",
+        "C:\\Users\\frede\\Documents\\Site\\evaluation-tp\\backend\\public"
+      ],
+      "port": 8000
+    },
+    {
+      "name": "frontend",
+      "runtimeExecutable": "C:\\laragon\\bin\\nodejs\\node-v22\\npm.cmd",
+      "runtimeArgs": [
+        "--prefix",
+        "C:\\Users\\frede\\Documents\\Site\\evaluation-tp\\frontend",
+        "run",
+        "dev"
+      ],
+      "port": 5173
+    }
+  ]
+}
